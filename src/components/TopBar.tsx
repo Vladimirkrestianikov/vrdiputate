@@ -73,7 +73,7 @@ export default function TopBar() {
           className="btn btn-ghost h-10 text-sm border border-slate-200 dark:border-slate-700"
           aria-label="Озвучка ответов"
         >
-          {ttsReady ? (ttsEnabled ? '🔈' : '🔇') : '🔇'}
+          {ttsEnabled ? '🔈' : '🔇'}
         </button>
         {!user ? (
           <>
@@ -96,14 +96,14 @@ export default function TopBar() {
             {menuOpen && (
               <div className="absolute right-0 mt-2 w-40 card p-2 z-50 text-slate-800 dark:text-slate-100">
                 <Link
-                  className="block px-3 py-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="block px-3 py-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100"
                   href="/profile"
                   onClick={() => setMenuOpen(false)}
                 >
                   Профиль
                 </Link>
                 <button
-                  className="block w-full text-left px-3 py-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="block w-full text-left px-3 py-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100"
                   onClick={async () => {
                     setMenuOpen(false);
                     await logout();

@@ -1,24 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 
 export function useTts() {
-  // Стартуем с false, чтобы избежать гидрационных рассинхронов, а реальное значение читаем на клиенте.
-  const [enabled, setEnabled] = useState<boolean>(false);
-  const [ready, setReady] = useState(false);
+  // Инициализируем из localStorage на клиенте; на сервере всегда false, избегаем гидрации.
+  const [enabled, setEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('ttsEnabled') === '1';
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const stored = localStorage.getItem('ttsEnabled');
-    setEnabled(stored === '1');
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready || typeof window === 'undefined') return;
     localStorage.setItem('ttsEnabled', enabled ? '1' : '0');
     window.dispatchEvent(new CustomEvent('tts-change', { detail: enabled }));
-  }, [enabled, ready]);
+  }, [enabled]);
 
-  return { enabled, toggle: () => setEnabled((v) => !v), setEnabled, ready } as const;
+  const toggle = useCallback(() => setEnabled((v) => !v), []);
+
+  return { enabled, toggle, setEnabled } as const;
 }

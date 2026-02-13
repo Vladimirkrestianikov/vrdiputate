@@ -2,9 +2,15 @@ import { NextResponse } from 'next/server';
 import { readSession } from '@/lib/auth';
 import { getOpenAIClient } from '@/lib/openai';
 
+const fallbackText = (lang?: string) => {
+  if (lang === 'kk') return 'Қазір OpenAI қолжетімді емес. Кейінірек көріңіз немесе кілтті тексеріңіз.';
+  if (lang === 'en') return 'OpenAI is unavailable right now. Please try again later or check your key.';
+  return 'Сейчас нет подключения к OpenAI. Попробуйте позже или проверьте ключ.';
+};
+
 export async function POST(req: Request) {
   try {
-    const { prompt, mode } = await req.json();
+    const { prompt, mode, lang } = await req.json();
     if (!prompt) return NextResponse.json({ error: 'Пустой запрос' }, { status: 400 });
 
     const isGuest = mode === 'guest';
@@ -23,7 +29,9 @@ export async function POST(req: Request) {
           {
             role: 'system',
             content:
-              'Ты — виртуальный депутат. Отвечай коротко, ясно и по делу, помогая гражданам и депутатам. Учитывай российский контекст и законодательство.'
+              `Ты — виртуальный депутат. Отвечай коротко, ясно и по делу, помогая гражданам и депутатам. Учитывай российский контекст и законодательство. Отвечай на языке пользователя: ${
+                lang === 'kk' ? 'казахском' : lang === 'en' ? 'английском' : 'русском'
+              }. Если вопрос на другом языке, следуй языку вопроса.`
           },
           { role: 'user', content: prompt }
         ],
@@ -31,7 +39,7 @@ export async function POST(req: Request) {
       });
       answer = completion.choices[0]?.message?.content?.trim() || answer;
     } catch (err) {
-      answer = 'Сейчас нет подключения к OpenAI. Попробуйте позже или проверьте ключ.';
+      answer = fallbackText(lang);
     }
 
     // Больше не сохраняем автоматически; сохраняет клиент по кнопке

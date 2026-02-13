@@ -83,14 +83,27 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [listening, setListening] = useState(false);
+  const [heardOnce, setHeardOnce] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [selected, setSelected] = useState<SavedAnswer | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const silenceTimer = useRef<NodeJS.Timeout | null>(null);
+  const ttsLangRef = useRef<'ru' | 'kk' | 'en'>('ru');
+  const speechBufferRef = useRef<string>('');
+
+  const detectLang = (text: string): 'ru' | 'kk' | 'en' => {
+    const lower = text.toLowerCase();
+    if (/[қғүұәөңһі]/.test(lower)) return 'kk';
+    if (/[a-z]/.test(lower) && !/[а-яёқғүұәөңһі]/.test(lower)) return 'en';
+    if (/[а-яё]/.test(lower)) return 'ru';
+    return 'en';
+  };
 
   const handleSend = useCallback(async () => {
     if (!input.trim()) return;
     const prompt = input.trim();
+    const promptLang = detectLang(prompt);
+    ttsLangRef.current = promptLang;
     const userMessage: Message = { role: 'user', content: prompt };
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
@@ -99,17 +112,20 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, mode: isGuest ? 'guest' : 'user' })
+        body: JSON.stringify({ prompt, mode: isGuest ? 'guest' : 'user', lang: promptLang })
       });
       const data = await res.json();
       const answer: Message = { role: 'assistant', content: data.answer ?? 'Извините, не удалось получить ответ.' };
       setMessages((prev) => [...prev, answer]);
-      if (ttsEnabled && typeof window !== 'undefined' && answer.content) {
+      if (typeof window !== 'undefined') {
         try {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(answer.content);
-          utter.lang = lang === 'kk' ? 'kk-KZ' : lang === 'en' ? 'en-US' : 'ru-RU';
-          window.speechSynthesis.speak(utter);
+          if (ttsEnabled && answer.content) {
+            const utter = new SpeechSynthesisUtterance(answer.content);
+            const l = ttsLangRef.current === 'kk' ? 'kk-KZ' : ttsLangRef.current === 'en' ? 'en-US' : 'ru-RU';
+            utter.lang = l;
+            window.speechSynthesis.speak(utter);
+          }
         } catch (e) {
           // ignore
         }
@@ -119,7 +135,7 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
     } finally {
       setLoading(false);
     }
-  }, [input, isGuest, lang, ttsEnabled]);
+  }, [input, isGuest, ttsEnabled]);
 
   useEffect(() => {
     const SpeechRecognitionImpl =
@@ -133,17 +149,25 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
       rec.interimResults = true;
       rec.onresult = (event: SpeechRecognitionEvent) => {
         const transcript = event.results[0][0].transcript;
+        speechBufferRef.current = transcript;
         setInput((prev) => (prev ? prev + ' ' + transcript : transcript));
+        setHeardOnce(true);
         if (silenceTimer.current) clearTimeout(silenceTimer.current);
         silenceTimer.current = setTimeout(() => {
-          setListening(false);
           recognitionRef.current?.stop?.();
-          handleSend();
-        }, 3000);
+        }, 2500);
       };
       rec.onend = () => {
         setListening(false);
         if (silenceTimer.current) clearTimeout(silenceTimer.current);
+        if (heardOnce) {
+          const wordCount = speechBufferRef.current.trim().split(/\s+/).filter(Boolean).length;
+          if (wordCount >= 3) {
+            handleSend();
+          }
+        }
+        speechBufferRef.current = '';
+        setHeardOnce(false);
       };
       recognitionRef.current = rec;
       setSpeechSupported(true);
@@ -153,7 +177,7 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
         (recognitionRef.current as any).abort();
       }
     };
-  }, [lang, handleSend]);
+  }, [lang, handleSend, heardOnce]);
 
   useEffect(() => {
     if (user) {
@@ -261,21 +285,16 @@ export default function ChatPage({ searchParams }: { searchParams: { [key: strin
                   className={`flex items-center justify-center h-12 w-12 rounded-full border border-slate-200 dark:border-slate-700 transition ${
                     !speechSupported || isGuest ? 'opacity-50 cursor-not-allowed' : 'bg-white dark:bg-slate-800 hover:shadow'
                   }`}
-                  onClick={() => {
+                  onMouseDown={() => {
                     if (!speechSupported || !recognitionRef.current || isGuest) return;
-                    if (listening) {
-                      recognitionRef.current.stop();
-                      setListening(false);
-                    } else {
-                      setListening(true);
-                      recognitionRef.current.start();
-                      if (silenceTimer.current) clearTimeout(silenceTimer.current);
-                      silenceTimer.current = setTimeout(() => {
-                        setListening(false);
-                        recognitionRef.current?.stop?.();
-                        handleSend();
-                      }, 3000);
-                    }
+                    setHeardOnce(false);
+                    speechBufferRef.current = '';
+                    setListening(true);
+                    recognitionRef.current.start();
+                  }}
+                  onMouseUp={() => {
+                    if (!speechSupported || !recognitionRef.current || isGuest) return;
+                    recognitionRef.current.stop();
                   }}
                   aria-label={isGuest ? 'Доступно после входа' : t.speech}
                   disabled={!speechSupported || isGuest}

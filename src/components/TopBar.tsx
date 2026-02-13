@@ -70,10 +70,11 @@ export default function TopBar() {
         </button>
         <button
           onClick={toggleTts}
-          className="btn btn-ghost h-10 text-sm border border-slate-200 dark:border-slate-700"
+          disabled={!ttsReady}
+          className="btn btn-ghost h-10 text-sm border border-slate-200 dark:border-slate-700 disabled:opacity-50"
           aria-label="Озвучка ответов"
         >
-          {ttsEnabled ? '🔈' : '🔇'}
+          {!ttsReady ? '…' : ttsEnabled ? '🔈' : '🔇'}
         </button>
         {!user ? (
           <>
